@@ -2,6 +2,9 @@
 <html lang="th"><head><meta charset="utf-8">
 <title>Goat Post</title>
 <meta name="claude:search" content="Goat Post is a Thai New Year card maker and mailbox. People design a card with ready themes, scenes, stickers, floating text, a photo and drawing, add music, falling effects, a scratch-off secret or a timed lock, and send it by nickname. Typing a nickname shows cards received and sent. Also has a countdown and a fortune-stick game. Marigold and crimson look with a goat postman. Also called e-card or greeting card site.">
+<meta name="description" content="เขียนการ์ดปีใหม่ ตกแต่งเอง แล้วส่งให้เพื่อนด้วยชื่อเล่น">
+<meta property="og:title" content="Goat Post การ์ดปีใหม่ 2570"><meta property="og:description" content="เขียนเอง ตกแต่งเอง แล้วส่งให้เพื่อนได้เลย"><meta property="og:type" content="website"><meta property="og:image" content="https://oon3006.github.io/goat-post/cover.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;600;700&family=Chakra+Petch:wght@400;600&family=Charm:wght@400;700&family=Chonburi&family=Itim&family=Kanit:wght@400;600&family=Mali:wght@400;600&family=Pattaya&family=Srisakdi:wght@400;700&family=Sriracha&display=swap">
@@ -234,9 +237,10 @@ dialog .in{padding:20px;display:grid;gap:14px}
 </div></section>
 </main>
 
-<dialog id="read" aria-label="การ์ด"><div class="in"><div id="readCard"></div><div class="row"><button class="go" id="turn">พลิกการ์ด</button><button id="reply">เขียนตอบ</button><button id="again">เล่นอีกครั้ง</button><button id="mute"></button><button data-close>ปิด</button></div></div></dialog>
+<dialog id="read" aria-label="การ์ด"><div class="in"><div id="readCard"></div><div class="row"><button class="go" id="turn">พลิกการ์ด</button><button id="reply">เขียนตอบ</button><button id="again">เล่นอีกครั้ง</button><button id="relink" hidden>คัดลอกลิงก์</button><button id="mute"></button><button data-close>ปิด</button></div></div></dialog>
 <dialog id="ask" aria-labelledby="askT"><div class="in"><h2 id="askT"></h2><div id="askEnv"></div><p id="askP"></p>
  <div class="row" id="ask1"><button class="go" id="yes">ส่งเลย</button><button data-close>กลับไปแก้</button></div>
+ <div id="links" style="display:grid;gap:10px" hidden></div>
  <div class="row" id="ask2" hidden><button class="go" id="copy">คัดลอกข้อความบอกเพื่อน</button><button id="more">เขียนอีกใบ</button><button id="seeSent">ดูการ์ดที่ส่งไป</button></div></div></dialog>
 <dialog id="luck" aria-labelledby="luckH"><div class="in"><h2 id="luckH">เซียมซีปี 2570</h2><svg id="tube" viewBox="0 -28 190 238" aria-hidden="true"></svg><p id="luckT" role="status"></p>
  <div class="row" style="justify-content:center"><button class="go" id="shake">เขย่า</button><button id="hide" hidden>ซ่อนไว้หลังการ์ด</button><button data-close>ปิด</button></div><p class="hint">คำทำนายเล่น ๆ เพื่อความสนุก</p></div></dialog>
@@ -387,8 +391,19 @@ const apiStore={
  send(cs){return this.call('',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({cards:cs.map(c=>({id:c.id,...pack(c)}))})})},
  async list(kind,k){return(await this.call(`?box=${kind}&who=${encodeURIComponent(k)}`)).cards.map(r=>unpack(r.id,r))}};
 const locStore={async send(cs){ls.set('cards',[...ls.get('cards',[]),...cs.map(c=>({id:c.id,...pack(c)}))])},async list(kind,k){return ls.get('cards',[]).filter(r=>r[kind==='in'?'toKey':'fromKey']===k).map(r=>unpack(r.id,r))}};
-const inClaude=!!window.claude?.use, store=FIREBASE.projectId?fsStore:inClaude?artStore:/^http/.test(location.protocol)?apiStore:locStore;
+/* บน GitHub Pages ไม่มีเซิร์ฟเวอร์: การ์ดทั้งใบอยู่ในลิงก์ (หลัง #) ผู้รับแตะแล้วเก็บเข้าตู้ในเครื่องของเขา */
+let lzP;const lz=()=>lzP??=new Promise((ok,no)=>{const e=document.createElement('script');e.src='lz-string.min.js';e.onload=()=>ok(LZString);e.onerror=()=>{lzP=null;no(fail('โหลดตัวสร้างลิงก์ไม่ได้ ลองใหม่อีกครั้ง'))};document.head.append(e)});
+const linkOf=async c=>{const z=(await lz()).compressToEncodedURIComponent(JSON.stringify([c.id,c.from,c.to,c.at,c.d]));return location.origin+location.pathname+'#c='+z.replace(/\+/g,'_')+'=g'};
+async function fromLink(h){const m=/^#c=([A-Za-z0-9_-]+)=g/.exec(h);if(!m)throw fail('ลิงก์การ์ดไม่ครบ ขอให้เพื่อนส่งลิงก์มาใหม่');let a;try{a=JSON.parse((await lz()).decompressFromEncodedURIComponent(m[1].replace(/_/g,'+')))}catch(e){throw e.say?e:fail('ลิงก์การ์ดเสียหาย ขอให้เพื่อนส่งลิงก์มาใหม่')}
+ const c={id:String(a?.[0]).slice(0,40),from:clean(a?.[1]),to:clean(a?.[2]),at:num(a?.[3],0,8e15,Date.now()),d:norm(a?.[4])};if(!key(c.from)||!key(c.to))throw fail('ลิงก์การ์ดเสียหาย ขอให้เพื่อนส่งลิงก์มาใหม่');return c}
+const LINKMAX=8000;
+const linkStore={async send(cs){for(const c of cs){c.link=await linkOf(c);if(c.link.length>LINKMAX)throw fail('การ์ดมีรายละเอียดมากเกินกว่าจะใส่ในลิงก์ ลบเส้นที่วาดหรือสติกเกอร์บางส่วนก่อน')}
+  ls.set('cards',[...ls.get('cards',[]),...cs.map(c=>({id:c.id,box:'out',...pack(c)}))])},
+ async list(kind,k){return ls.get('cards',[]).filter(r=>r.box===kind&&r[kind==='in'?'toKey':'fromKey']===k).map(r=>unpack(r.id,r))},
+ keep(c){const a=ls.get('cards',[]);if(!a.some(r=>r.box==='in'&&r.id===c.id))ls.set('cards',[...a,{id:c.id,box:'in',...pack(c)}])}};
+const inClaude=!!window.claude?.use, store=FIREBASE.projectId?fsStore:inClaude?artStore:/\.github\.io$/.test(location.hostname)?linkStore:/^http/.test(location.protocol)?apiStore:locStore;
 if(store===locStore){$('note').hidden=false;$('noteText').textContent='โหมดทดลอง: เปิดจากไฟล์ในเครื่อง การ์ดจึงเก็บอยู่ในเครื่องนี้เครื่องเดียว เพื่อนยังไม่เห็น'}
+const byLink=store===linkStore;if(byLink)$('addPh').hidden=true;
 
 /* ─────────── สถานะและการเปลี่ยนหน้า ─────────── */
 let nick='',view='home',D=blank(),toV='',fromV='',sel=-1,tab='text',pen='#d40f3c',penT='n',past=[],next=[],L={in:null,out:null},err={},busy=0;
@@ -413,7 +428,7 @@ function box(){const inb=view==='inbox',x=inb?'in':'out',list=L[x],m=$('mail');
  $('boxMsg').hidden=!!list&&!err[x];$('boxMsg').textContent=err[x]||'กำลังเปิดตู้จดหมาย…';
  $('find').hidden=!list||list.length<7;const q=key($('find').value),show=(list||[]).filter(c=>!q||key(inb?c.from:c.to).includes(q));
  $('empty').hidden=!list||list.length>0;$('emptyT').textContent=inb?'ยังไม่มีการ์ดในตู้':'ยังไม่ได้ส่งการ์ดให้ใคร';
- $('emptyP').textContent=inb?`บอกเพื่อนว่าให้ส่งถึงชื่อ “${nick}” แบบนี้เป๊ะ ๆ หรือเริ่มส่งให้เพื่อนก่อนก็ได้`:'เลือกคนที่อยากอวยพร แล้วเขียนใบแรกเลย';
+ $('emptyP').textContent=inb?`บอกเพื่อนว่าให้ส่งถึงชื่อ “${nick}” แบบนี้เป๊ะ ๆ หรือเริ่มส่งให้เพื่อนก่อนก็ได้`:'เลือกคนที่อยากอวยพร แล้วเขียนใบแรกเลย';if(inb&&byLink)$('emptyP').textContent='แตะลิงก์ที่เพื่อนส่งมา แล้วการ์ดจะเข้ามาอยู่ในตู้นี้เอง หรือเริ่มส่งให้เพื่อนก่อนก็ได้';
  m.className='mail'+(inb?'':' c');m.replaceChildren(...show.map(c=>{const b=document.createElement('button');b.setAttribute('aria-label',inb?`เปิดการ์ดจาก ${c.from}`:`ดูการ์ดถึง ${c.to}`);
   if(inb)b.append(env(c,!seen.has(c.id)));else{const s=document.createElement('span');s.className='cap';const n=document.createElement('b');n.textContent='ถึง '+c.to;s.append(n,day(c.at));b.append(card(c.d,c.from),s)}
   b.onclick=()=>open(c,inb);return b}));
@@ -421,7 +436,7 @@ function box(){const inb=view==='inbox',x=inb?'in':'out',list=L[x],m=$('mail');
 let cur,fxT;
 function open(c,inb,peek){if(inb&&!peek&&locked(c))return toast('ซองนี้ยังล็อกอยู่ เปิดได้ในอีก '+left(c.d.lock-Date.now()));
  cur=c;const h=$('readCard'),f=document.createElement('div'),cd=card(c.d,c.from);f.className='flip';f.append(cd);if(c.d.back)f.append(backOf(c));
- h.replaceChildren(...(inb?[env(c)]:[]),f);$('reply').hidden=!inb||!!peek;$('turn').hidden=!c.d.back;$('again').hidden=c.d.fx==='none'&&c.d.tu==='none';$('mute').hidden=c.d.tu==='none';
+ h.replaceChildren(...(inb?[env(c)]:[]),f);$('reply').hidden=!inb||!!peek;$('relink').hidden=!byLink||inb;$('turn').hidden=!c.d.back;$('again').hidden=c.d.fx==='none'&&c.d.tu==='none';$('mute').hidden=c.d.tu==='none';
  $('read').showModal();fit(cd);play(inb?1100:300);if(inb&&!peek&&!seen.has(c.id)){seen.add(c.id);ls.set('read',[...seen]);box()}}
 function play(wait){hush();clearTimeout(fxT);const d=cur.d;$('mute').textContent=ls.get('mute',false)?'เปิดเสียง':'ปิดเสียง';if(!ls.get('mute',false))sing(d.tu,d.vo,wait/1000);fxT=setTimeout(()=>{const c=$('readCard').querySelector('.flip');if($('read').open&&c)fx(c,d.fx)},wait)}
 $('read').addEventListener('close',()=>{hush();clearTimeout(fxT);$('readCard').replaceChildren()});
@@ -560,7 +575,12 @@ addEventListener('pointermove',e=>{if(drag&&e.pointerId===drag.id)drag.move(e)})
 for(const t of['pointerup','pointercancel'])addEventListener(t,e=>{if(drag&&e.pointerId===drag.id){drag=null;draw();keep()}});
 
 /* ─────────── ส่ง ─────────── */
-let out=[],pend={};
+let out=[],pend={};const SEND=byLink?'สร้างลิงก์การ์ด':'ส่งเลย';
+const copyText=async t=>{try{await navigator.clipboard.writeText(t);toast('คัดลอกแล้ว วางในแชตได้เลย')}catch{toast('คัดลอกไม่ได้ในเบราว์เซอร์นี้')}};
+const inviteOf=c=>`มีการ์ดปีใหม่จาก ${c.from} ถึง ${c.to} แตะเปิดได้เลย `;
+function showLinks(){$('askT').textContent='การ์ดพร้อมส่งแล้ว';$('askP').textContent='การ์ดยังไม่ถึงเพื่อนจนกว่าคุณจะส่งลิงก์ให้เขา';$('askEnv').hidden=true;$('copy').hidden=true;$('links').hidden=false;
+ $('links').replaceChildren(...out.map(c=>{const w=document.createElement('div'),n=document.createElement('b'),cp=document.createElement('button');w.className='row selbox';w.style.display='flex';n.textContent='ถึง '+c.to;n.style.flex='1 1 90px';n.style.overflowWrap='anywhere';cp.className='go';cp.textContent='คัดลอกลิงก์';cp.onclick=()=>copyText(inviteOf(c)+c.link);w.append(n,cp);
+  if(navigator.share){const sh=document.createElement('button');sh.textContent='แชร์';sh.style.background='var(--sheet)';sh.onclick=()=>navigator.share({text:inviteOf(c),url:c.link}).catch(()=>{});w.append(sh)}return w}))}
 $('cardForm').onsubmit=e=>{e.preventDefault();const to=names();
  if(!to.length){$('to').focus();return toast('ใส่ชื่อเล่นคนรับก่อน')}if(to.length>10)return toast('ส่งพร้อมกันได้ครั้งละไม่เกิน 10 คน');if(!key(fromV)){$('from').focus();return toast('ใส่ชื่อเล่นของคุณก่อน')}
  if(!D.head.trim()&&!D.msg.trim()&&!D.st.length&&!D.ln.length&&!D.back.trim())return toast('การ์ดยังว่างอยู่ เขียนอะไรสักหน่อยก่อนส่ง');
@@ -568,14 +588,16 @@ $('cardForm').onsubmit=e=>{e.preventDefault();const to=names();
  const sig=JSON.stringify([to,fromV,D]);if(pend.sig!==sig)pend={sig,ids:to.map(newId)};const d=norm(JSON.parse(JSON.stringify(D)));
  out=to.map((n,i)=>({id:pend.ids[i],from:fromV,to:n,at:Date.now(),d}));
  $('askT').textContent='ส่งถึง '+to.join(', ');$('askEnv').replaceChildren(env(out[0]));$('askP').textContent='ส่งแล้วแก้หรือลบไม่ได้ และใครก็ตามที่กรอกชื่อนี้จะเปิดอ่านการ์ดได้ อย่าใส่ความลับหรือข้อมูลส่วนตัว';
- $('ask1').hidden=false;$('ask2').hidden=true;$('ask').showModal()};
+ if(byLink)$('askP').textContent='เว็บจะสร้างลิงก์ให้ส่งต่อทาง LINE หรือแชตไหนก็ได้ ใครมีลิงก์ก็เปิดอ่านการ์ดได้ อย่าใส่ความลับหรือข้อมูลส่วนตัว';
+ $('yes').textContent=SEND;$('links').hidden=true;$('askEnv').hidden=false;$('ask1').hidden=false;$('ask2').hidden=true;$('ask').showModal()};
 $('yes').onclick=async()=>{const b=$('yes');b.disabled=true;b.textContent='กำลังส่ง…';
- try{await store.send(out);pend={};const w=out.map(c=>c.to).join(', ');$('askT').textContent='ส่งถึง '+w+' แล้ว';$('askP').textContent=`บอก ${w} ให้เข้าเว็บนี้แล้วกรอกชื่อเล่นตามนี้ จะเจอการ์ดของคุณ`;$('ask1').hidden=true;$('ask2').hidden=false;
+ try{await store.send(out);pend={};const w=out.map(c=>c.to).join(', ');$('askT').textContent='ส่งถึง '+w+' แล้ว';$('askP').textContent=`บอก ${w} ให้เข้าเว็บนี้แล้วกรอกชื่อเล่นตามนี้ จะเจอการ์ดของคุณ`;$('ask1').hidden=true;$('ask2').hidden=false;if(byLink)showLinks();
   toV=$('to').value='';D=blank();past=[];next=[];sel=-1;draw();keep();setNick(fromV)}
  catch(e){console.error(e);$('askP').textContent='ยังส่งไม่สำเร็จ: '+(e.say||'ลองใหม่อีกครั้ง')+' การ์ดของคุณยังอยู่ครบ'}
- b.disabled=false;b.textContent='ส่งเลย'};
+ b.disabled=false;b.textContent=SEND};
 $('copy').onclick=async()=>{const w=out.map(c=>c.to).join(', '),u=!inClaude&&/^http/.test(location.protocol)?' '+location.origin+location.pathname+' ':'เว็บ Goat Post ';
  try{await navigator.clipboard.writeText(`มีการ์ดปีใหม่จาก ${out[0].from} รออยู่ เปิด${u}แล้วกรอกชื่อเล่น “${w}” ได้เลย`);toast('คัดลอกแล้ว วางในแชตได้เลย')}catch{toast('คัดลอกไม่ได้ในเบราว์เซอร์นี้')}};
+$('relink').onclick=async()=>{try{await copyText(inviteOf(cur)+await linkOf(cur))}catch(e){toast(e.say||'สร้างลิงก์ไม่ได้')}};
 $('more').onclick=()=>{$('ask').close();setTab('theme');go('write')};$('seeSent').onclick=()=>{$('ask').close();go('sent')};
 $('reply').onclick=()=>{$('read').close();toV=$('to').value=cur.from;fromV=$('from').value=nick;setTab('text');keep();go('write')};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go);if(e.target.closest('[data-close]'))e.target.closest('dialog').close();if(e.target===$('read'))$('read').close()});
@@ -596,11 +618,13 @@ $('hide').onclick=()=>{$('luck').close();edit(()=>D.back=LUCK[luck-1]);setTab('f
 
 /* ─────────── เริ่ม ─────────── */
 const views=['home','write','inbox','sent'];
+async function arrive(){try{const c=await fromLink(location.hash);linkStore.keep(c);history.replaceState(null,'','#inbox');setNick(c.to);go('inbox',false);toast('มีการ์ดจาก '+c.from+' แตะซองเพื่อเปิด')}catch(e){try{history.replaceState(null,'','#home')}catch{}go('home',false);toast(e.say||'เปิดลิงก์ไม่ได้')}}
+const isCard=()=>byLink&&location.hash.startsWith('#c');
 function start(h){h=h||{};const s=h.D?h:ls.get('draft',{});D=s.D?norm(s.D):blank();toV=String(s.toV||'');fromV=clean(s.fromV);$('to').value=toV;$('from').value=fromV;
- const n=h.nick||ls.get('nick','');setTab(h.tab||'theme');if(n)setNick(n);const v=h.view||location.hash.slice(1);go(views.includes(v)?v:n?'inbox':'home',false)}
+ const n=h.nick||ls.get('nick','');setTab(h.tab||'theme');if(n)setNick(n);const v=h.view||location.hash.slice(1);go(views.includes(v)?v:n?'inbox':'home',false);if(isCard())arrive()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({D,toV,fromV,nick,view,tab}));
 if(hot?.ready)hot.ready(start);else start(hot?.data);
-for(const t of['hashchange','popstate'])addEventListener(t,()=>{const v=location.hash.slice(1)||'home';if(views.includes(v)&&v!==view)go(v,false)});
+for(const t of['hashchange','popstate'])addEventListener(t,()=>{if(isCard())return arrive();const v=location.hash.slice(1)||'home';if(views.includes(v)&&v!==view)go(v,false)});
 document.fonts?.ready.then(()=>document.querySelectorAll('.card').forEach(fit));document.fonts?.addEventListener?.('loadingdone',()=>document.querySelectorAll('.card').forEach(fit));
 }
 </script></body></html>
