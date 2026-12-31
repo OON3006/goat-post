@@ -1,0 +1,36 @@
+{
+  "rules": {
+    "inbox": {
+      "$who": {
+        ".read": true,
+        "$id": {
+          ".write": "!data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['from','to','fromKey','toKey','d','at']) && $who === '@' + newData.child('toKey').val()",
+          "from": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "to": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "fromKey": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "toKey": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "d": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60000" },
+          "at": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "outbox": {
+      "$who": {
+        ".read": true,
+        "$id": {
+          ".write": "!data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['from','to','fromKey','toKey','d','at']) && $who === '@' + newData.child('fromKey').val()",
+          "from": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "to": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 30" },
+          "fromKey": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "toKey": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+          "d": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60000" },
+          "at": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}

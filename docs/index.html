@@ -247,9 +247,9 @@ dialog .in{padding:20px;display:grid;gap:14px}
 <div id="toast" role="status" hidden></div>
 
 <script>
-/* เว้นว่างไว้ได้ เมื่ออยู่บน Netlify เว็บจะใช้ที่เก็บการ์ดในตัว (/api/cards)
-   ใส่ค่าเฉพาะเมื่ออยากใช้ Firebase ของตัวเองแทน */
-const FIREBASE = { projectId: "", apiKey: "" };
+/* ที่อยู่ Firebase Realtime Database เช่น https://ชื่อ-default-rtdb.asia-southeast1.firebasedatabase.app
+   ใส่แล้วส่งถึงชื่อเล่นได้ทันที ถ้าเว้นว่างบน GitHub Pages การ์ดจะส่งเป็นลิงก์แทน */
+const DATABASE_URL = "";
 </script>
 <script>
 {
@@ -371,15 +371,16 @@ const fail=(m)=>Object.assign(new Error(m),{say:m});
 const slow=(p,ms=12000)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(fail('เชื่อมต่อช้าเกินไป ลองใหม่อีกครั้ง')),ms))]);
 const pack=c=>({from:c.from,to:c.to,fromKey:key(c.from),toKey:key(c.to),d:JSON.stringify(c.d),at:c.at});
 function unpack(id,r){let d={};try{d=JSON.parse(r.d)}catch{}return{id,from:clean(r.from),to:clean(r.to),at:num(r.at,0,8e15,0),d:norm(d)}}
-const fsStore={
- base:`https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents`,
- async call(u,o){let r;try{r=await slow(fetch(this.base+u+(u.includes('?')?'&':'?')+'key='+encodeURIComponent(FIREBASE.apiKey),o))}catch(e){throw e.say?e:fail('เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง')}
-  if(r.status===409)return{};if(!r.ok){console.error(await r.text());throw fail(r.status===403?'ฐานข้อมูลไม่อนุญาต เจ้าของเว็บต้องตรวจ Rules ใน Firebase':r.status===429?'วันนี้มีคนใช้เยอะจนเต็มโควตา ลองใหม่พรุ่งนี้':'ฐานข้อมูลตอบกลับผิดพลาด ('+r.status+')')}return r.json()},
- send(cs){const root=`projects/${FIREBASE.projectId}/databases/(default)/documents`;
-  return this.call(':commit',{method:'POST',body:JSON.stringify({writes:cs.flatMap(c=>{const p=pack(c),fields=Object.fromEntries(Object.entries(p).map(([k,v])=>[k,k==='at'?{integerValue:String(v)}:{stringValue:v}]));
-   return[['inbox',p.toKey],['outbox',p.fromKey]].map(([b,k])=>({update:{name:`${root}/${b}/@${k}/cards/${c.id}`,fields},currentDocument:{exists:false}}))})})})},
- async list(kind,k){const out=[];let tok='';do{const r=await this.call(`/${kind==='in'?'inbox':'outbox'}/${encodeURIComponent('@'+k)}/cards?pageSize=300${tok&&'&pageToken='+encodeURIComponent(tok)}`);
-  for(const x of r.documents||[]){const f=Object.fromEntries(Object.entries(x.fields).map(([a,v])=>[a,v.stringValue??v.integerValue]));f.at=Date.parse(x.createTime);out.push(unpack(x.name.split('/').pop(),f))}tok=r.nextPageToken||''}while(tok);return out}};
+/* Realtime Database ผ่าน REST: ชื่อโฟลเดอร์ห้ามมี . $ # [ ] จึงแปลงเป็นตัวเต็มความกว้าง */
+const safe=k=>k.replace(/[.$#[\]]/g,c=>String.fromCharCode(c.charCodeAt(0)+0xFEE0));
+const rtStore={
+ async call(u,o){let r;try{r=await slow(fetch(DATABASE_URL.replace(/\/+$/,'')+'/'+u,o),20000)}catch(e){throw e.say?e:fail('เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง')}return r},
+ bad(r){return fail(r.status===401||r.status===403?'ตู้จดหมายกลางยังไม่เปิดให้ใช้ เจ้าของเว็บต้องตรวจ Rules ใน Firebase':r.status===402||r.status===429?'ตู้จดหมายใช้เต็มโควตาแล้ว ลองใหม่ภายหลัง':'ตู้จดหมายไม่ตอบ ลองใหม่อีกครั้ง ('+r.status+')')},
+ async send(cs){const up={};for(const c of cs){const p=pack(c);p.toKey=safe(p.toKey);p.fromKey=safe(p.fromKey);p.at={'.sv':'timestamp'};up[`inbox/@${p.toKey}/${c.id}`]=p;up[`outbox/@${p.fromKey}/${c.id}`]=p}
+  const r=await this.call('.json?print=silent',{method:'PATCH',body:JSON.stringify(up)});if(r.ok)return;
+  /* อาจส่งสำเร็จไปแล้วแต่คำตอบหายกลางทาง */
+  const last=cs.at(-1),q=await this.call(`inbox/${encodeURIComponent('@'+safe(key(last.to)))}/${last.id}/from.json`).catch(()=>null);if(q?.ok&&await q.json())return;throw this.bad(r)},
+ async list(kind,k){const r=await this.call(`${kind==='in'?'inbox':'outbox'}/${encodeURIComponent('@'+safe(k))}.json`);if(!r.ok)throw this.bad(r);return Object.entries(await r.json()||{}).map(([id,x])=>unpack(id,x))}};
 let dbP;const artDb=async()=>{const db=await slow(dbP??=window.claude.use('db'),20000);if(!db)throw fail('หน้านี้ยังเปิดตู้จดหมายไม่ได้ ต้องเข้าสู่ระบบ Claude ก่อน');return db};
 const artErr=e=>{throw e.say?e:fail(e.code==='quota_exceeded'?'ที่เก็บการ์ดเต็มแล้ว':e.code==='invalid_argument'?'บัญชีนี้ยังไม่มีสิทธิ์ส่งการ์ด เจ้าของหน้าต้องเชิญเป็นผู้แก้ไขก่อน':'เชื่อมต่อตู้จดหมายไม่ได้ ลองใหม่อีกครั้ง')};
 const artStore={
@@ -401,7 +402,7 @@ const linkStore={async send(cs){for(const c of cs){c.link=await linkOf(c);if(c.l
   ls.set('cards',[...ls.get('cards',[]),...cs.map(c=>({id:c.id,box:'out',...pack(c)}))])},
  async list(kind,k){return ls.get('cards',[]).filter(r=>r.box===kind&&r[kind==='in'?'toKey':'fromKey']===k).map(r=>unpack(r.id,r))},
  keep(c){const a=ls.get('cards',[]);if(!a.some(r=>r.box==='in'&&r.id===c.id))ls.set('cards',[...a,{id:c.id,box:'in',...pack(c)}])}};
-const inClaude=!!window.claude?.use, store=FIREBASE.projectId?fsStore:inClaude?artStore:/\.github\.io$/.test(location.hostname)?linkStore:/^http/.test(location.protocol)?apiStore:locStore;
+const inClaude=!!window.claude?.use, onPages=/\.github\.io$/.test(location.hostname),store=inClaude?artStore:DATABASE_URL?rtStore:onPages?linkStore:/^http/.test(location.protocol)?apiStore:locStore;
 if(store===locStore){$('note').hidden=false;$('noteText').textContent='โหมดทดลอง: เปิดจากไฟล์ในเครื่อง การ์ดจึงเก็บอยู่ในเครื่องนี้เครื่องเดียว เพื่อนยังไม่เห็น'}
 const byLink=store===linkStore;if(byLink)$('addPh').hidden=true;
 
@@ -420,7 +421,7 @@ function go(v,push=true){if((v==='inbox'||v==='sent')&&!nick){v='home';toast('�
  if(push)scrollTo(0,0)}
 function me(){$('who').hidden=!nick;$('who').textContent=nick?nick+' (เปลี่ยนชื่อ)':'';$('nIn').textContent=L.in?L.in.length:'';$('nOut').textContent=L.out?L.out.length:''}
 async function load(){if(!nick)return;const run=++busy,k=key(nick);
- await Promise.all(['in','out'].map(async x=>{try{const r=await store.list(x,k);if(run!==busy)return;L[x]=r.sort((a,b)=>b.at-a.at);err[x]=''}catch(e){if(run!==busy)return;err[x]=e.say||'โหลดการ์ดไม่สำเร็จ'}me();if(view==='inbox'||view==='sent')box()}))}
+ await Promise.all(['in','out'].map(async x=>{try{const r=await store.list(x,k);if(onPages&&!byLink){const have=new Set(r.map(c=>c.id));r.push(...(await linkStore.list(x,k)).filter(c=>!have.has(c.id)))}if(run!==busy)return;L[x]=r.sort((a,b)=>b.at-a.at);err[x]=''}catch(e){if(run!==busy)return;err[x]=e.say||'โหลดการ์ดไม่สำเร็จ'}me();if(view==='inbox'||view==='sent')box()}))}
 function setNick(n){n=clean(n);if(!key(n))return false;if(key(n)!==key(nick)){L={in:null,out:null};err={}}if(!fromV||key(fromV)===key(nick))$('from').value=fromV=n;nick=n;keep();me();load();return true}
 
 function box(){const inb=view==='inbox',x=inb?'in':'out',list=L[x],m=$('mail');
@@ -619,7 +620,7 @@ $('hide').onclick=()=>{$('luck').close();edit(()=>D.back=LUCK[luck-1]);setTab('f
 /* ─────────── เริ่ม ─────────── */
 const views=['home','write','inbox','sent'];
 async function arrive(){try{const c=await fromLink(location.hash);linkStore.keep(c);history.replaceState(null,'','#inbox');setNick(c.to);go('inbox',false);toast('มีการ์ดจาก '+c.from+' แตะซองเพื่อเปิด')}catch(e){try{history.replaceState(null,'','#home')}catch{}go('home',false);toast(e.say||'เปิดลิงก์ไม่ได้')}}
-const isCard=()=>byLink&&location.hash.startsWith('#c');
+const isCard=()=>onPages&&location.hash.startsWith('#c');
 function start(h){h=h||{};const s=h.D?h:ls.get('draft',{});D=s.D?norm(s.D):blank();toV=String(s.toV||'');fromV=clean(s.fromV);$('to').value=toV;$('from').value=fromV;
  const n=h.nick||ls.get('nick','');setTab(h.tab||'theme');if(n)setNick(n);const v=h.view||location.hash.slice(1);go(views.includes(v)?v:n?'inbox':'home',false);if(isCard())arrive()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({D,toV,fromV,nick,view,tab}));
